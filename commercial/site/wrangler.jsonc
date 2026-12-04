@@ -1,0 +1,18 @@
+{
+  // Paddock storefront + licensing API.
+  // Secrets (set with `wrangler secret put`): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+  // STRIPE_PRICE_SELFHOSTED_MONTHLY, STRIPE_PRICE_SELFHOSTED_ANNUAL,
+  // STRIPE_PRICE_MANAGED_MONTHLY, STRIPE_PRICE_MANAGED_ANNUAL, OPS_WEBHOOK_URL.
+  "name": "paddock-site",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "observability": { "enabled": true },
+  "vars": {
+    "PUBLIC_URL": "https://paddock.run",
+    "SALES_EMAIL": "sales@paddock.run",
+    "INSTALLER_SOURCE_URL": "https://raw.githubusercontent.com/REPLACE_ORG/centaur/paddock-commercial/commercial/installer/install.sh"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "paddock", "database_id": "REPLACE_WITH_D1_ID" }
+  ]
+}
