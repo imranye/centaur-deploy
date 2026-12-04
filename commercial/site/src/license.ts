@@ -3,7 +3,7 @@ import { PLANS, type PlanId } from "./plans";
 // Crockford-style alphabet: no 0/O/1/I/L/U to avoid transcription mistakes.
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-export const LICENSE_RE = /^PDK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const LICENSE_RE = /^CDP-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 export function generateLicenseKey(random: (n: number) => Uint8Array = randomBytes): string {
   const groups: string[] = [];
@@ -17,7 +17,7 @@ export function generateLicenseKey(random: (n: number) => Uint8Array = randomByt
     }
     groups.push(group);
   }
-  return `PDK-${groups.join("-")}`;
+  return `CDP-${groups.join("-")}`;
 }
 
 function randomBytes(n: number): Uint8Array {
@@ -51,10 +51,14 @@ export type ActivationResult =
  * Decide whether `domain` may run under `license`. Pure so it is easy to test;
  * the caller persists `license.domains` when `newDomain` is true.
  */
-export function checkActivation(license: License | null, domain: string): ActivationResult {
+export function checkActivation(license: License | null, domain: string, now?: Date): ActivationResult {
   if (!license) return { ok: false, status: 404, error: "unknown license key" };
   if (license.status === "canceled") {
-    return { ok: false, status: 402, error: "subscription canceled; renew at https://paddock.run/#pricing" };
+    return { ok: false, status: 402, error: "subscription canceled; renew at https://centaur-deploy-site.imran-c3f.workers.dev/#pricing" };
+  }
+  if (license.status === "trialing" && !license.stripeSubscriptionId && now) {
+    const ends = new Date(license.createdAt).getTime() + PLANS[license.plan].trialDays * 86_400_000;
+    if (now.getTime() > ends) return { ok: false, status: 402, error: "trial ended; pick a plan at https://centaur-deploy-site.imran-c3f.workers.dev/#pricing" };
   }
   // past_due keeps working (grace period) so a failed card never takes a team's agent offline.
   const d = domain.toLowerCase();
@@ -64,7 +68,7 @@ export function checkActivation(license: License | null, domain: string): Activa
     return {
       ok: false,
       status: 403,
-      error: `license already active on ${license.domains.join(", ")} (plan allows ${max}); email support@paddock.run to move it`,
+      error: `license already active on ${license.domains.join(", ")} (plan allows ${max}); open an issue at https://github.com/imranye/centaur-deploy/issues to move it`,
     };
   }
   return { ok: true, license: { ...license, domains: [...license.domains, d] }, newDomain: true };

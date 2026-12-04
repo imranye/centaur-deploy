@@ -1,18 +1,19 @@
 {
-  // Paddock storefront + licensing API.
+  // Centaur Deploy storefront + licensing API.
   // Secrets (set with `wrangler secret put`): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
   // STRIPE_PRICE_SELFHOSTED_MONTHLY, STRIPE_PRICE_SELFHOSTED_ANNUAL,
   // STRIPE_PRICE_MANAGED_MONTHLY, STRIPE_PRICE_MANAGED_ANNUAL, OPS_WEBHOOK_URL.
-  "name": "paddock-site",
+  "name": "centaur-deploy-site",
+  "account_id": "c3fea21a9a813c705a939918a297dc54",
   "main": "src/index.ts",
   "compatibility_date": "2025-11-01",
   "observability": { "enabled": true },
   "vars": {
-    "PUBLIC_URL": "https://paddock.run",
-    "SALES_EMAIL": "sales@paddock.run",
-    "INSTALLER_SOURCE_URL": "https://raw.githubusercontent.com/REPLACE_ORG/centaur/paddock-commercial/commercial/installer/install.sh"
+    "PUBLIC_URL": "https://centaur-deploy-site.imran-c3f.workers.dev",
+    "CONTACT_URL": "https://github.com/imranye/centaur-deploy/issues",
+    "INSTALLER_SOURCE_URL": "https://raw.githubusercontent.com/imranye/centaur-deploy/main/commercial/installer/install.sh"
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "paddock", "database_id": "REPLACE_WITH_D1_ID" }
+    { "binding": "DB", "database_name": "centaur-deploy", "database_id": "b6ffdee9-3000-4687-9d5b-62529492af7c" }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "name": "paddock-site",
+  "name": "centaur-deploy-site",
   "private": true,
   "type": "module",
   "scripts": {

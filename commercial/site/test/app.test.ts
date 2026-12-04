@@ -20,8 +20,8 @@ function makeDeps(overrides: Partial<Deps["env"]> = {}) {
   }) as typeof fetch;
   const deps: Deps = {
     env: {
-      PUBLIC_URL: "https://paddock.test",
-      SALES_EMAIL: "sales@paddock.test",
+      PUBLIC_URL: "https://cdeploy.test",
+      CONTACT_URL: "sales@cdeploy.test",
       INSTALLER_SOURCE_URL: "https://raw.example/install.sh",
       STRIPE_SECRET_KEY: "sk_test",
       STRIPE_WEBHOOK_SECRET: WH_SECRET,
@@ -61,14 +61,14 @@ function session(overrides: Record<string, unknown> = {}) {
 async function webhook(deps: Deps, event: object, secret?: string) {
   const { body, sig } = await signed(event, secret);
   return handle(
-    new Request("https://paddock.test/api/stripe/webhook", { method: "POST", body, headers: { "stripe-signature": sig } }),
+    new Request("https://cdeploy.test/api/stripe/webhook", { method: "POST", body, headers: { "stripe-signature": sig } }),
     deps,
   );
 }
 
 const post = (deps: Deps, path: string, body: object) =>
   handle(
-    new Request(`https://paddock.test${path}`, {
+    new Request(`https://cdeploy.test${path}`, {
       method: "POST",
       body: JSON.stringify(body),
       headers: { "content-type": "application/json" },
@@ -86,14 +86,14 @@ describe("license keys", () => {
 
   it("matches the installer's validation regex", () => {
     // Keep in sync with commercial/installer/install.sh.
-    const installerRe = /^PDK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+    const installerRe = /^CDP-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
     expect(generateLicenseKey()).toMatch(installerRe);
   });
 });
 
 describe("activation rules", () => {
   const base: License = {
-    key: "PDK-AAAA-BBBB-CCCC-DDDD",
+    key: "CDP-AAAA-BBBB-CCCC-DDDD",
     plan: "selfhosted",
     status: "active",
     email: "x@y.z",
@@ -176,19 +176,19 @@ describe("purchase to install flow", () => {
     const form = new FormData();
     form.set("plan", "selfhosted");
     form.set("billing", "annual");
-    const res = await handle(new Request("https://paddock.test/checkout", { method: "POST", body: form }), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/checkout", { method: "POST", body: form }), ctx.deps);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("https://checkout.stripe.com/c/cs_x");
     const sent = new URLSearchParams(String(ctx.calls.find((c) => c.url.includes("checkout/sessions"))!.init!.body));
     expect(sent.get("line_items[0][price]")).toBe("price_sh_a");
-    expect(sent.get("success_url")).toBe("https://paddock.test/onboard?session_id={CHECKOUT_SESSION_ID}");
+    expect(sent.get("success_url")).toBe("https://cdeploy.test/onboard?session_id={CHECKOUT_SESSION_ID}");
   });
 
   it("refuses checkout for enterprise and unknown plans", async () => {
     for (const plan of ["enterprise", "free"]) {
       const form = new FormData();
       form.set("plan", plan);
-      const res = await handle(new Request("https://paddock.test/checkout", { method: "POST", body: form }), ctx.deps);
+      const res = await handle(new Request("https://cdeploy.test/checkout", { method: "POST", body: form }), ctx.deps);
       expect(res.status).toBe(400);
     }
   });
@@ -211,11 +211,11 @@ describe("purchase to install flow", () => {
 
   it("onboarding works even if the buyer beats the webhook", async () => {
     ctx.responses.set("https://api.stripe.com/v1/checkout/sessions/cs_test_123", () => Response.json(session()));
-    const res = await handle(new Request("https://paddock.test/onboard?session_id=cs_test_123"), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/onboard?session_id=cs_test_123"), ctx.deps);
     expect(res.status).toBe(303);
     const key = res.headers.get("location")!.split("/onboard/")[1];
     expect(key).toMatch(LICENSE_RE);
-    const page = await handle(new Request(`https://paddock.test/onboard/${key}`), ctx.deps);
+    const page = await handle(new Request(`https://cdeploy.test/onboard/${key}`), ctx.deps);
     const html = await page.text();
     expect(page.status).toBe(200);
     expect(html).toContain(key);
@@ -229,7 +229,7 @@ describe("purchase to install flow", () => {
       data: { object: session({ custom_fields: [{ key: "company", text: { value: "<script>x</script>" } }] }) },
     });
     const key = [...ctx.store.licenses.keys()][0];
-    const html = await (await handle(new Request(`https://paddock.test/onboard/${key}`), ctx.deps)).text();
+    const html = await (await handle(new Request(`https://cdeploy.test/onboard/${key}`), ctx.deps)).text();
     expect(html).not.toContain("<script>x</script>");
     expect(html).toContain("&lt;script&gt;");
   });
@@ -257,8 +257,8 @@ describe("purchase to install flow", () => {
 
   it("validates activation input", async () => {
     expect((await post(ctx.deps, "/api/license/activate", { license: "nope", domain: "a.b" })).status).toBe(400);
-    expect((await post(ctx.deps, "/api/license/activate", { license: "PDK-AAAA-BBBB-CCCC-DDDD", domain: "a.b" })).status).toBe(404);
-    const bad = await handle(new Request("https://paddock.test/api/license/activate", { method: "POST", body: "{" }), ctx.deps);
+    expect((await post(ctx.deps, "/api/license/activate", { license: "CDP-AAAA-BBBB-CCCC-DDDD", domain: "a.b" })).status).toBe(404);
+    const bad = await handle(new Request("https://cdeploy.test/api/license/activate", { method: "POST", body: "{" }), ctx.deps);
     expect(bad.status).toBe(400);
   });
 
@@ -274,21 +274,52 @@ describe("purchase to install flow", () => {
     form.set("region", "eu-west");
     form.set("slack_workspace", "acme.slack.com");
     form.set("contact", "Dana, dana@acme.test");
-    const res = await handle(new Request("https://paddock.test/api/managed/request", { method: "POST", body: form }), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/api/managed/request", { method: "POST", body: form }), ctx.deps);
     expect(res.status).toBe(200);
     expect(ctx.store.managed).toHaveLength(1);
     expect(ctx.store.managed[0]).toMatchObject({ region: "eu-west", slackWorkspace: "acme.slack.com" });
   });
 
+  it("no-card trial issues a trialing license that stops activating after 14 days", async () => {
+    const form = new FormData();
+    form.set("email", "dana@acme.test");
+    form.set("company", "Acme");
+    const res = await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: form }), ctx.deps);
+    expect(res.status).toBe(303);
+    const key = res.headers.get("location")!.split("/onboard/")[1];
+    expect(ctx.store.licenses.get(key)).toMatchObject({ status: "trialing", plan: "selfhosted", email: "dana@acme.test" });
+    expect((await post(ctx.deps, "/api/license/activate", { license: key, domain: "agents.acme.com" })).status).toBe(200);
+    const later = { ...ctx.deps, now: () => new Date(NOW.getTime() + 15 * 86_400_000) };
+    expect((await post(later, "/api/license/activate", { license: key, domain: "agents.acme.com" })).status).toBe(402);
+  });
+
+  it("trial rejects bad emails and silently drops honeypot bots", async () => {
+    const bad = new FormData();
+    bad.set("email", "not-an-email");
+    expect((await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: bad }), ctx.deps)).status).toBe(400);
+    const bot = new FormData();
+    bot.set("email", "bot@spam.test");
+    bot.set("website", "http://spam");
+    expect((await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: bot }), ctx.deps)).status).toBe(200);
+    expect(ctx.store.licenses.size).toBe(0);
+  });
+
+  it("landing page offers the no-card trial when Stripe is not configured", async () => {
+    const { deps } = makeDeps({ STRIPE_SECRET_KEY: undefined });
+    const html = await (await handle(new Request("https://cdeploy.test/"), deps)).text();
+    expect(html).toContain('action="/trial"');
+    expect(html).not.toContain('action="/checkout"');
+  });
+
   it("serves the installer from the configured source", async () => {
     ctx.responses.set("https://raw.example/install.sh", () => new Response("#!/usr/bin/env bash\necho hi\n"));
-    const res = await handle(new Request("https://paddock.test/install.sh"), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/install.sh"), ctx.deps);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("#!/usr/bin/env bash");
   });
 
   it("renders the landing page with every plan and a checkout form", async () => {
-    const res = await handle(new Request("https://paddock.test/"), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/"), ctx.deps);
     const html = await res.text();
     for (const name of ["Self-Hosted", "Managed", "Enterprise", "$990", "$2,490"]) expect(html).toContain(name);
     expect(html).toContain('action="/checkout"');

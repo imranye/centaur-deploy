@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Paddock installer: deploys Centaur into the customer's own Kubernetes cluster
+# Centaur Deploy installer: deploys Centaur into the customer's own Kubernetes cluster
 # (or a fresh Linux VM via k3s), wired to the customer's own Slack app and
 # model-provider keys. Nothing customer-content-related ever leaves their infra;
-# the only outbound call to Paddock is license activation plus an optional,
+# the only outbound call to Centaur Deploy is license activation plus an optional,
 # daily, content-free heartbeat (license id, domain, chart version).
 #
 # Typical use (from the onboarding page, values pre-filled):
 #
-#   curl -fsSL https://paddock.run/install.sh | bash -s -- \
-#     --license PDK-XXXX-XXXX-XXXX-XXXX \
+#   curl -fsSL https://centaur-deploy-site.imran-c3f.workers.dev/install.sh | bash -s -- \
+#     --license CDP-XXXX-XXXX-XXXX-XXXX \
 #     --domain agents.acme.com \
 #     --admin-email ops@acme.com \
 #     --tls-email ops@acme.com \
@@ -22,27 +22,27 @@
 # when provided, and helm upgrades in place.
 set -euo pipefail
 
-PADDOCK_VERSION="0.1.0"
-PADDOCK_API="${PADDOCK_API:-https://paddock.run}"
-CHART_REPO="${PADDOCK_CHART_REPO:-https://github.com/paradigmxyz/centaur.git}"
-CHART_REF="${PADDOCK_CHART_REF:-main}"
-IMAGE_REGISTRY="${PADDOCK_IMAGE_REGISTRY:-ghcr.io/paradigmxyz/centaur}"
-IMAGE_TAG="${PADDOCK_IMAGE_TAG:-main}"
+CDEPLOY_VERSION="0.1.0"
+CDEPLOY_API="${CDEPLOY_API:-https://centaur-deploy-site.imran-c3f.workers.dev}"
+CHART_REPO="${CDEPLOY_CHART_REPO:-https://github.com/paradigmxyz/centaur.git}"
+CHART_REF="${CDEPLOY_CHART_REF:-main}"
+IMAGE_REGISTRY="${CDEPLOY_IMAGE_REGISTRY:-ghcr.io/paradigmxyz/centaur}"
+IMAGE_TAG="${CDEPLOY_IMAGE_TAG:-main}"
 
-LICENSE="${PADDOCK_LICENSE:-}"
-DOMAIN="${PADDOCK_DOMAIN:-}"
-CONSOLE_DOMAIN="${PADDOCK_CONSOLE_DOMAIN:-}"
-ADMIN_EMAIL="${PADDOCK_ADMIN_EMAIL:-}"
-TLS_EMAIL="${PADDOCK_TLS_EMAIL:-}"
-NAMESPACE="${PADDOCK_NAMESPACE:-centaur-system}"
-RELEASE="${PADDOCK_RELEASE:-centaur}"
-INGRESS_CLASS="${PADDOCK_INGRESS_CLASS:-}"
-DEFAULT_HARNESS="${PADDOCK_DEFAULT_HARNESS:-}"
+LICENSE="${CDEPLOY_LICENSE:-}"
+DOMAIN="${CDEPLOY_DOMAIN:-}"
+CONSOLE_DOMAIN="${CDEPLOY_CONSOLE_DOMAIN:-}"
+ADMIN_EMAIL="${CDEPLOY_ADMIN_EMAIL:-}"
+TLS_EMAIL="${CDEPLOY_TLS_EMAIL:-}"
+NAMESPACE="${CDEPLOY_NAMESPACE:-centaur-system}"
+RELEASE="${CDEPLOY_RELEASE:-centaur}"
+INGRESS_CLASS="${CDEPLOY_INGRESS_CLASS:-}"
+DEFAULT_HARNESS="${CDEPLOY_DEFAULT_HARNESS:-}"
 INSTALL_K3S=0
 DRY_RUN=0
 HEARTBEAT=1
-CHART_DIR="${PADDOCK_CHART_DIR:-}"
-STATE_DIR="${PADDOCK_STATE_DIR:-$HOME/.paddock}"
+CHART_DIR="${CDEPLOY_CHART_DIR:-}"
+STATE_DIR="${CDEPLOY_STATE_DIR:-$HOME/.centaur-deploy}"
 
 log() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$*" >&2; }
@@ -53,7 +53,7 @@ usage() {
 Usage: install.sh --license KEY --domain HOST [options]
 
 Required:
-  --license KEY          Paddock license key (from your onboarding page)
+  --license KEY          Centaur Deploy license key (from your onboarding page)
   --domain HOST          Public hostname Slack will call, e.g. agents.acme.com
 
 Options:
@@ -103,8 +103,8 @@ done
 # Validate inputs
 # ---------------------------------------------------------------------------
 [[ -n "$LICENSE" ]] || die "--license is required (find it on your onboarding page)"
-[[ "$LICENSE" =~ ^PDK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$ ]] \
-  || die "license key looks malformed: expected PDK-XXXX-XXXX-XXXX-XXXX"
+[[ "$LICENSE" =~ ^CDP-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$ ]] \
+  || die "license key looks malformed: expected CDP-XXXX-XXXX-XXXX-XXXX"
 [[ -n "$DOMAIN" ]] || die "--domain is required (the hostname Slack will send events to)"
 [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "invalid --domain: $DOMAIN"
 CONSOLE_DOMAIN="${CONSOLE_DOMAIN:-console.$DOMAIN}"
@@ -115,7 +115,7 @@ if [[ "$DRY_RUN" == "0" ]]; then
   [[ -n "${SLACK_SIGNING_SECRET:-}" ]] || die "SLACK_SIGNING_SECRET must be set in the environment"
   [[ "${SLACK_BOT_TOKEN}" == xoxb-* ]] || die "SLACK_BOT_TOKEN should start with xoxb-"
   [[ -n "${ANTHROPIC_API_KEY:-}${OPENAI_API_KEY:-}" ]] \
-    || die "set ANTHROPIC_API_KEY and/or OPENAI_API_KEY (your own model keys; Paddock never sees them)"
+    || die "set ANTHROPIC_API_KEY and/or OPENAI_API_KEY (your own model keys; Centaur Deploy never sees them)"
 fi
 
 if [[ -z "$DEFAULT_HARNESS" ]]; then
@@ -133,17 +133,17 @@ rand_hex() { openssl rand -hex "${1:-32}" | tr -d '\n'; }
 # ---------------------------------------------------------------------------
 # License activation (the only call home). Fails closed on an invalid or
 # revoked key; fails open with a warning if the license server is unreachable
-# so a Paddock outage can never block a customer's deploy.
+# so a Centaur Deploy outage can never block a customer's deploy.
 # ---------------------------------------------------------------------------
 activate_license() {
   need curl
   log "Activating license"
   local body resp code
   body=$(printf '{"license":"%s","domain":"%s","installer_version":"%s","chart_ref":"%s"}' \
-    "$LICENSE" "$DOMAIN" "$PADDOCK_VERSION" "$CHART_REF")
+    "$LICENSE" "$DOMAIN" "$CDEPLOY_VERSION" "$CHART_REF")
   set +e
   resp=$(curl -sS -m 20 -w '\n%{http_code}' -H 'content-type: application/json' \
-    -d "$body" "$PADDOCK_API/api/license/activate" 2>/dev/null)
+    -d "$body" "$CDEPLOY_API/api/license/activate" 2>/dev/null)
   local rc=$?
   set -e
   if [[ $rc -ne 0 ]]; then
@@ -212,7 +212,7 @@ write_values() {
     printf '%sclassName: "%s"\n' "$i" "$INGRESS_CLASS"
     printf '%shost: "%s"\n' "$i" "$2"
     if [[ -n "$TLS_EMAIL" ]]; then
-      printf '%sannotations:\n%s  cert-manager.io/cluster-issuer: paddock-letsencrypt\n' "$i" "$i"
+      printf '%sannotations:\n%s  cert-manager.io/cluster-issuer: cdeploy-letsencrypt\n' "$i" "$i"
       printf '%stls:\n%s  - secretName: %s\n%s    hosts: ["%s"]\n' "$i" "$i" "$3" "$i" "$2"
     else
       printf '%sannotations: {}\n%stls: []\n' "$i" "$i"
@@ -221,7 +221,7 @@ write_values() {
 
   {
     cat <<EOF
-# Generated by the Paddock installer $PADDOCK_VERSION. Re-running the installer
+# Generated by the Centaur Deploy installer $CDEPLOY_VERSION. Re-running the installer
 # regenerates this file; put your own overrides in values.local.yaml.
 secretManager:
   existingSecretName: centaur-infra-env
@@ -267,10 +267,10 @@ console:
   publicUrl: "$scheme://$CONSOLE_DOMAIN"
   ingress:
 EOF
-    ingress_block "    " "$CONSOLE_DOMAIN" paddock-console-tls
+    ingress_block "    " "$CONSOLE_DOMAIN" cdeploy-console-tls
     echo
     echo "ingress:"
-    ingress_block "  " "$DOMAIN" paddock-slack-tls
+    ingress_block "  " "$DOMAIN" cdeploy-slack-tls
   } >"$RUN_DIR/values.yaml"
   touch "$RUN_DIR/values.local.yaml"
   log "Wrote $RUN_DIR/values.yaml"
@@ -307,7 +307,7 @@ write_infra_secret() {
     --from-literal=IRON_CONTROL_AR_ENCRYPTION_KEY_DERIVATION_SALT="$(keep IRON_CONTROL_AR_ENCRYPTION_KEY_DERIVATION_SALT "$(rand_hex)")"
     --from-literal=IRON_CONTROL_SECRET_KEY_BASE="$(keep IRON_CONTROL_SECRET_KEY_BASE "$(rand_hex 64)")"
     --from-literal=CENTAUR_JWT_SIGNING_SECRET="$(keep CENTAUR_JWT_SIGNING_SECRET "$(rand_hex 64)")"
-    --from-literal=PADDOCK_LICENSE="$LICENSE"
+    --from-literal=CDEPLOY_LICENSE="$LICENSE"
   )
   local k
   for k in ANTHROPIC_API_KEY OPENAI_API_KEY GITHUB_TOKEN; do
@@ -356,12 +356,12 @@ install_cert_manager() {
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
-  name: paddock-letsencrypt
+  name: cdeploy-letsencrypt
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory
     email: $TLS_EMAIL
-    privateKeySecretRef: { name: paddock-letsencrypt-account }
+    privateKeySecretRef: { name: cdeploy-letsencrypt-account }
     solvers:
       - http01:
           ingress: {${INGRESS_CLASS:+ ingressClassName: $INGRESS_CLASS }}
@@ -375,9 +375,9 @@ write_heartbeat() {
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: paddock-heartbeat
+  name: cdeploy-heartbeat
   namespace: $NAMESPACE
-  labels: { app.kubernetes.io/part-of: paddock }
+  labels: { app.kubernetes.io/part-of: centaur-deploy }
 spec:
   schedule: "17 3 * * *"
   concurrencyPolicy: Forbid
@@ -393,15 +393,15 @@ spec:
             - name: heartbeat
               image: curlimages/curl:8.11.1
               env:
-                - name: PADDOCK_LICENSE
-                  valueFrom: { secretKeyRef: { name: centaur-infra-env, key: PADDOCK_LICENSE } }
+                - name: CDEPLOY_LICENSE
+                  valueFrom: { secretKeyRef: { name: centaur-infra-env, key: CDEPLOY_LICENSE } }
               command: ["/bin/sh", "-c"]
               args:
                 - >-
                   ready=\$(curl -s -o /dev/null -w '%{http_code}' http://${RELEASE}-centaur-api-rs:8080/readyz);
                   curl -sS -m 20 -H 'content-type: application/json'
-                  -d "{\"license\":\"\$PADDOCK_LICENSE\",\"domain\":\"$DOMAIN\",\"chart_ref\":\"$CHART_REF\",\"installer_version\":\"$PADDOCK_VERSION\",\"ready\":\$([ \"\$ready\" = 200 ] && echo true || echo false)}"
-                  $PADDOCK_API/api/license/heartbeat || true
+                  -d "{\"license\":\"\$CDEPLOY_LICENSE\",\"domain\":\"$DOMAIN\",\"chart_ref\":\"$CHART_REF\",\"installer_version\":\"$CDEPLOY_VERSION\",\"ready\":\$([ \"\$ready\" = 200 ] && echo true || echo false)}"
+                  $CDEPLOY_API/api/license/heartbeat || true
 EOF
 }
 
@@ -413,7 +413,7 @@ build_chart_deps() {
 }
 
 main() {
-  log "Paddock installer $PADDOCK_VERSION -> $DOMAIN (namespace $NAMESPACE)"
+  log "Centaur Deploy installer $CDEPLOY_VERSION -> $DOMAIN (namespace $NAMESPACE)"
   need openssl
   if [[ "$DRY_RUN" == "0" ]]; then
     activate_license
@@ -474,7 +474,7 @@ main() {
   4. Invite the bot to a channel and say:  @Centaur reply with exactly PONG
 
   Config lives in $RUN_DIR (values.local.yaml is yours to edit).
-  Support: support@paddock.run   License: $LICENSE
+  Support: https://github.com/imranye/centaur-deploy/issues   License: $LICENSE
 
 EOF
 }

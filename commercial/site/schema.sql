@@ -1,5 +1,5 @@
--- Paddock licensing database (Cloudflare D1).
--- Apply with: wrangler d1 execute paddock --file schema.sql --remote
+-- Centaur Deploy licensing database (Cloudflare D1).
+-- Apply with: wrangler d1 execute centaur-deploy --file schema.sql --remote
 
 CREATE TABLE IF NOT EXISTS licenses (
   key                    TEXT PRIMARY KEY,

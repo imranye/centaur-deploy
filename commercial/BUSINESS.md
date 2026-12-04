@@ -1,6 +1,6 @@
-# Paddock: business plan
+# Centaur Deploy: business plan
 
-Paddock sells Centaur ([paradigmxyz/centaur](https://github.com/paradigmxyz/centaur), MIT / Apache-2.0)
+Centaur Deploy sells Centaur ([paradigmxyz/centaur](https://github.com/paradigmxyz/centaur), MIT / Apache-2.0)
 as a turnkey product. Each customer gets the agent in **their own Slack** and running on
 **their own infrastructure** (or on single-tenant infra we run for them). Centaur is
 already strong software. What it lacks is the packaging, setup and support a
@@ -8,7 +8,7 @@ company needs before it will buy.
 
 > Licensing: you can resell, host and modify MIT/Apache-2.0 software. Keep the
 > LICENSE file, credit upstream, and don't use the Centaur or Paradigm names in
-> a way that suggests they endorse you. That's why the brand is Paddock, and why
+> a way that suggests they endorse you. That's why the brand is Centaur Deploy, and why
 > the site says it is not affiliated.
 
 ## The problem we sell against
@@ -22,7 +22,7 @@ Running upstream Centaur in production today takes:
 - TLS, DNS, and knowing which `ghcr.io` images and tags to use
 
 That is one to three days for a strong platform engineer, plus ongoing upgrades.
-Paddock gets it down to **one checkout, one Slack click and one command**.
+Centaur Deploy gets it down to **one checkout, one Slack click and one command**.
 
 ## Pricing model: decision and reasoning
 
@@ -70,7 +70,7 @@ $1M ARR is about 60 Self-Hosted + 12 Managed + 2 Enterprise customers.
 
 1. **Landing page** → picks a plan → **Stripe Checkout** (subscription, trial when the plan has one,
    company name and tax ID collected).
-2. A Stripe webhook issues a **license key** (`PDK-XXXX-XXXX-XXXX-XXXX`) and redirects the buyer to their
+2. A Stripe webhook issues a **license key** (`CDP-XXXX-XXXX-XXXX-XXXX`) and redirects the buyer to their
    **onboarding page**. If the buyer arrives before the webhook does, the page fetches the session from Stripe itself.
 3. **Step 1–2:** they type a hostname. We build a **Slack app manifest** with that host and open
    Slack's "create from manifest" link. Then they click Create and Install.
@@ -115,7 +115,7 @@ deployment. Paying for support and upgrades should feel like a fair deal, not a 
 1. Register a domain (placeholder `paddock.run`) and set `PUBLIC_URL`, `SALES_EMAIL` and `INSTALLER_SOURCE_URL`.
 2. Stripe: create 4 Prices (Self-Hosted / Managed × monthly / annual), plus a webhook endpoint for
    `checkout.session.completed` and `customer.subscription.updated` / `.deleted`.
-3. `wrangler d1 create paddock`, apply `schema.sql`, set secrets, `wrangler deploy`.
+3. `wrangler d1 create centaur-deploy`, apply `schema.sql`, set secrets, `wrangler deploy`.
 4. Run the installer end to end on a real 4 vCPU / 16 GB VM with a test Slack workspace,
-   then pin `PADDOCK_CHART_REF` / `PADDOCK_IMAGE_TAG` to a tested upstream release, not `main`.
+   then pin `CDEPLOY_CHART_REF` / `CDEPLOY_IMAGE_TAG` to a tested upstream release, not `main`.
 5. Terms of service, DPA template, and a support inbox.

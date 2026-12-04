@@ -6,7 +6,7 @@ import type { Store } from "./store";
 import { landingPage, onboardPage, messagePage } from "./pages";
 
 export interface Env {
-  PUBLIC_URL: string; // e.g. https://paddock.run
+  PUBLIC_URL: string; // e.g. https://centaur-deploy-site.imran-c3f.workers.dev
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_SELFHOSTED_MONTHLY?: string;
@@ -17,7 +17,8 @@ export interface Env {
   INSTALLER_SOURCE_URL: string;
   /** Optional Slack incoming-webhook for sales/ops notifications. */
   OPS_WEBHOOK_URL?: string;
-  SALES_EMAIL: string;
+  /** Where buyers reach us (issue tracker, form, or mailto). */
+  CONTACT_URL: string;
 }
 
 export interface Deps {
@@ -46,7 +47,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
   const { pathname } = url;
   try {
-    if (req.method === "GET" && pathname === "/") return html(landingPage(deps.env));
+    if (req.method === "GET" && pathname === "/") return html(landingPage(deps.env, { checkoutLive: checkoutLive(deps.env) }));
+    if (req.method === "POST" && pathname === "/trial") return startTrial(req, deps);
     if (req.method === "GET" && pathname === "/healthz") return json({ ok: true });
     if (req.method === "GET" && pathname === "/install.sh") return installer(deps);
     if (req.method === "POST" && pathname === "/checkout") return checkout(req, deps);
@@ -62,6 +64,40 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     console.error("unhandled", err);
     return json({ error: "internal error" }, 500);
   }
+}
+
+export function checkoutLive(env: Env) {
+  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_SELFHOSTED_MONTHLY);
+}
+
+const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,255}\.[a-z]{2,}$/i;
+
+// No-card trial: the funnel works before (and alongside) Stripe. Issues a
+// Self-Hosted trialing license; activation stops after trialDays unless the
+// buyer converts through checkout.
+async function startTrial(req: Request, deps: Deps) {
+  const form = await req.formData();
+  if (String(form.get("website") ?? "")) return html(messagePage("Thanks", "We'll be in touch."), 200); // honeypot
+  const email = String(form.get("email") ?? "").trim().slice(0, 254);
+  const company = String(form.get("company") ?? "").trim().slice(0, 120) || null;
+  if (!EMAIL_RE.test(email)) return html(messagePage("Check your email address", "Enter a work email so we can reach you about your trial."), 400);
+  const license: License = {
+    key: generateLicenseKey(),
+    plan: "selfhosted",
+    status: "trialing",
+    email,
+    company,
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    checkoutSessionId: null,
+    domains: [],
+    createdAt: deps.now().toISOString(),
+    lastHeartbeatAt: null,
+    lastReady: null,
+  };
+  await deps.store.insert(license);
+  notifyOps(deps, `:seedling: Trial started: ${company ?? "?"} <${email}>`);
+  return Response.redirect(`${deps.env.PUBLIC_URL}/onboard/${license.key}`, 303);
 }
 
 async function installer({ env, fetch }: Deps) {
@@ -80,7 +116,7 @@ async function checkout(req: Request, deps: Deps) {
   const p = PLANS[plan];
   const priceId = deps.env[p.stripePriceEnv![billing] as keyof Env] as string | undefined;
   if (!deps.env.STRIPE_SECRET_KEY || !priceId) {
-    return html(messagePage("Checkout is not live yet", `Email ${deps.env.SALES_EMAIL} and we will set you up today.`), 503);
+    return html(messagePage("Checkout is not live yet", `Reach us at ${deps.env.CONTACT_URL} and we will set you up today.`), 503);
   }
   const base = deps.env.PUBLIC_URL;
   const session = await createCheckoutSession(
@@ -209,7 +245,7 @@ async function activate(req: Request, deps: Deps) {
   const key = String(body?.license ?? "");
   const domain = String(body?.domain ?? "").toLowerCase();
   if (!LICENSE_RE.test(key) || !DOMAIN_RE.test(domain)) return json({ error: "license and domain are required" }, 400);
-  const result = checkActivation(await deps.store.getByKey(key), domain);
+  const result = checkActivation(await deps.store.getByKey(key), domain, deps.now());
   if (!result.ok) return json({ error: result.error }, result.status);
   if (result.newDomain) {
     await deps.store.setDomains(key, result.license.domains);

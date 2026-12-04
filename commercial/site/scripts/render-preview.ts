@@ -8,10 +8,10 @@ import { landingPage, onboardPage } from "../src/pages";
 
 const out = process.argv[2] ?? "preview";
 mkdirSync(out, { recursive: true });
-const env = { PUBLIC_URL: "https://paddock.run", SALES_EMAIL: "sales@paddock.run" };
+const env = { PUBLIC_URL: "https://centaur-deploy-site.imran-c3f.workers.dev", CONTACT_URL: "https://github.com/imranye/centaur-deploy/issues" };
 
 const sample = (plan: License["plan"]): License => ({
-  key: plan === "managed" ? "PDK-M7QX-4KZD-9WTR-H2NB" : "PDK-7F3K-Q9WX-2M4T-BHC8",
+  key: plan === "managed" ? "CDP-M7QX-4KZD-9WTR-H2NB" : "CDP-7F3K-Q9WX-2M4T-BHC8",
   plan,
   status: plan === "selfhosted" ? "trialing" : "active",
   email: "ops@example.com",
