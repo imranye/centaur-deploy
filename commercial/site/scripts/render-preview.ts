@@ -13,7 +13,7 @@ const env = { PUBLIC_URL: "https://centaur-deploy-site.imran-c3f.workers.dev", C
 const sample = (plan: License["plan"]): License => ({
   key: plan === "managed" ? "CDP-M7QX-4KZD-9WTR-H2NB" : "CDP-7F3K-Q9WX-2M4T-BHC8",
   plan,
-  status: plan === "selfhosted" ? "trialing" : "active",
+  status: "active",
   email: "ops@example.com",
   company: "Example Co (sample)",
   stripeCustomerId: null,
@@ -26,6 +26,6 @@ const sample = (plan: License["plan"]): License => ({
 });
 
 writeFileSync(join(out, "index.html"), landingPage(env, { preview: true }));
-writeFileSync(join(out, "onboard-selfhosted.html"), onboardPage(sample("selfhosted"), env, { preview: true }));
+writeFileSync(join(out, "onboard-free.html"), onboardPage(sample("free"), env, { preview: true }));
 writeFileSync(join(out, "onboard-managed.html"), onboardPage(sample("managed"), env, { preview: true }));
 console.log(`wrote preview to ${out}`);

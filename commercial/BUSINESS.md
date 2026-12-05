@@ -26,55 +26,60 @@ Centaur Deploy gets it down to **one checkout, one Slack click and one command**
 
 ## Pricing model: decision and reasoning
 
-**We charge a flat platform fee per Slack workspace. Customers bring their own model keys. On Managed, hosting is passed through at cost.**
+**The installer and a license are free. We charge for support and for running it, at a flat price per workspace. Customers bring their own model keys. Managed hosting is passed through at cost.**
 
-| Plan | Price | Who runs infra | Model tokens | Trial |
-|---|---|---|---|---|
-| Self-Hosted | **$990/mo** or $9,900/yr | Customer | Customer's own keys | 14 days |
-| Managed | **$2,490/mo** + infra at cost (~$200–600) | Us, single-tenant | Customer's own keys | Onboarding call |
-| Enterprise | from **$40k/yr** | Customer VPC, with our help | Customer's own keys | Pilot |
-| Launch Package | **$4,000** one-time | — | — | — |
+| Plan | Price | Who runs infra | Model tokens |
+|---|---|---|---|
+| Free | **$0** | Customer | Customer's own keys |
+| Supported | **$99/mo** or $990/yr (14-day trial) | Customer | Customer's own keys |
+| Managed | **$299/mo** + infra at cost (~$80–250) | Us, single-tenant | Customer's own keys |
+| Enterprise | Custom annual | Customer VPC, with our help | Customer's own keys |
+| Setup service | **$500** one-time | — | — |
+
+### Where the numbers come from (Dec 2026 comparables)
+
+| Product | Type | Price |
+|---|---|---|
+| Devin (Cognition) Teams | Hosted AI engineer in Slack | ~$80/mo flat (recently dropped per-seat fees) |
+| Runbear | Hosted Slack AI agent | $99/mo Team, $399/mo Business |
+| Lindy | Hosted agent platform | ~$50 per active member |
+| Dify | OSS, self-hostable | Self-host free; cloud $59–159/workspace; enterprise quote |
+| n8n | OSS, self-hostable | Self-host free; cloud ~$24–60/mo; self-hosted Business ~$800/mo |
+
+Figures are from third-party trackers; check each vendor's own page before quoting them.
+
+- Hosted Slack-agent products cost **$80–400 per team per month**. We resell free software and have no track record, so we should sit at the low end.
+- Open-source peers **give self-hosting away** and charge for support, hosting and enterprise features. Giving the installer away is also the fastest route to adoption, and every free install reports in through activation and heartbeat, which gives us a lead list.
+- An earlier draft priced Self-Hosted at $990/mo and Managed at $2,490/mo. Those numbers were guesses anchored on the cost of an engineer's time, and they were 2–10x the comparables. They were dropped.
 
 ### Options we rejected
 
 | Model | Why not |
 |---|---|
-| **Per seat** | An agent in Slack gets more valuable the more people use it. Seat pricing makes teams ration access, and "active user" is fuzzy when anyone in a channel can @mention it. |
-| **Markup on tokens** (resell LLM usage) | We would carry the cost swings and the fraud risk of serving models. We would also have to proxy customer prompts through us, which kills the "your data never leaves" pitch. Buyers can see list prices, so a markup looks like a tax. |
-| **Cost-plus hosting** | Compute is a commodity, and a 30% markup on a $400 bill earns little while inviting arguments over every line. Our margin is the platform fee. Passing infra through at cost makes Managed easy to sign off. |
-| **Pure usage** (per agent run) | Unpredictable bills scare off the platform and finance teams who sign. Usage numbers also need detailed telemetry from the customer's cluster, and our privacy promise rules that out. |
+| **Per seat** | An agent in Slack gets more useful the more people use it. Seat pricing makes teams ration access, and "active user" is fuzzy when anyone in a channel can @mention it. |
+| **Markup on tokens** | We'd carry the cost swings and have to route prompts through us, which breaks "your data stays in your cloud". |
+| **Cost-plus hosting** | Compute is a commodity, so margin belongs in the platform fee. At-cost hosting is easy to sign off. |
+| **Paid installer** | The software is MIT-licensed, so anyone can install it themselves. Charging at the door only lowers adoption. |
 
-### Why these numbers
+### Unit economics (targets, to revisit after 10 real installs)
 
-- **$990/mo is about $33/user for a 30-person team.** That is below most per-seat AI tools
-  and far below the cost of building this in-house: one engineer for two days of setup is
-  ~$2k, plus upgrades. The 14-day trial lets an engineer get it running before procurement.
-- **Managed at $2,490.** About 1.5 hours a week of on-call, upgrades and backups per tenant
-  (~$150/hr loaded), plus a share of tooling, gives gross margin of roughly 65–75%.
-- **The Enterprise floor of $40k/yr** covers a security questionnaire, a VPC install and a
-  named engineer.
-- **Annual = 10 months.** This pulls cash forward and reduces churn.
-
-### Unit economics (targets)
-
-| | Self-Hosted | Managed |
+| | Supported | Managed |
 |---|---|---|
-| ARR per customer | $9.9–11.9k | $29.9k + pass-through |
-| Gross margin | ~90% (support only) | ~70% |
-| Support load | ~2 hrs / month | ~6 hrs / month |
-| Payback on paid acquisition (goal) | < 6 months | < 6 months |
+| ARR per customer | ~$1.2k | ~$3.6k + pass-through |
+| Gross margin | ~85% | ~60% (ops time is the cost) |
+| Support load ceiling | ~1 hr / month | ~3 hrs / month |
 
-$1M ARR is about 60 Self-Hosted + 12 Managed + 2 Enterprise customers.
+The volume target is free installs (seen through heartbeats). Conversion to Supported, Managed or Setup is the revenue lever. $250k ARR is about 60 Supported + 30 Managed + 50 Setup engagements a year + 1–2 Enterprise customers.
 
 ## What the buyer experiences
 
-1. **Landing page** → picks a plan → **Stripe Checkout** (subscription, trial when the plan has one,
+1. **Landing page** → free signup (email + company, no card), or a paid plan → **Stripe Checkout** (subscription, trial when the plan has one,
    company name and tax ID collected).
 2. A Stripe webhook issues a **license key** (`CDP-XXXX-XXXX-XXXX-XXXX`) and redirects the buyer to their
    **onboarding page**. If the buyer arrives before the webhook does, the page fetches the session from Stripe itself.
 3. **Step 1–2:** they type a hostname. We build a **Slack app manifest** with that host and open
    Slack's "create from manifest" link. Then they click Create and Install.
-4. **Step 3 (Self-Hosted):** they export the Slack token, signing secret and their own model key, then run
+4. **Step 3 (Free / Supported):** they export the Slack token, signing secret and their own model key, then run
    `curl …/install.sh | bash -s -- --license … --domain … --k3s`. The installer:
    - activates the license (fails closed on an invalid or canceled key, fails open if our server is down)
    - optionally installs k3s, helm and cert-manager / Let's Encrypt
@@ -85,7 +90,7 @@ $1M ARR is about 60 Self-Hosted + 12 Managed + 2 Enterprise customers.
 5. **Step 3 (Managed):** they send a region and workspace through a form. Ops gets a Slack ping, and we
    send a one-time secret link. Secrets never go through the website form.
 
-License enforcement is light on purpose. Self-Hosted allows 2 domains (prod and staging). `past_due`
+License enforcement is light on purpose. Free allows 2 domains (prod and staging), Supported 3. `past_due`
 keeps working as a grace period. `canceled` blocks *new* activations but never stops a running
 deployment. Paying for support and upgrades should feel like a fair deal, not a kill switch.
 
@@ -97,7 +102,7 @@ deployment. Paying for support and upgrades should feel like a fair deal, not a 
 - **Channels:** being "the easy way to run Centaur" (README badges, docs, a GitHub
   discussion answering "how do I deploy this?"), a Show HN post about deploying an agent in your
   Slack in 20 minutes, and writing about the credential-injection security model.
-- **Expansion:** Launch Package → Managed → Enterprise. Later add-ons: extra workspaces,
+- **Expansion:** Free → Setup service → Supported → Managed → Enterprise. Later add-ons: extra workspaces,
   prebuilt tool packs (Linear, Datadog, Snowflake), SSO.
 - **Weekly metrics:** trial starts, trial→install rate (heartbeat seen), install→paid,
   time to first PONG, logos churned.
@@ -108,12 +113,12 @@ deployment. Paying for support and upgrades should feel like a fair deal, not a 
 |---|---|
 | `commercial/installer/install.sh` | One-command customer installer (k3s or existing cluster, TLS, secrets, Helm, heartbeat) |
 | `commercial/site/` | Cloudflare Worker: landing page, pricing, Stripe Checkout, webhook → license, onboarding wizard, Slack manifest builder, license activate/heartbeat API, managed provisioning requests, `/install.sh` |
-| `commercial/site/test/` | 19 tests covering the money paths: idempotent issuance, signature checks, domain limits, grace and cancel, XSS escaping |
+| `commercial/site/test/` | 23 tests covering the money paths: idempotent issuance, signature checks, domain limits, grace and cancel, XSS escaping |
 
 ## Still needed before taking money
 
 1. Register a domain (placeholder `paddock.run`) and set `PUBLIC_URL`, `SALES_EMAIL` and `INSTALLER_SOURCE_URL`.
-2. Stripe: create 4 Prices (Self-Hosted / Managed × monthly / annual), plus a webhook endpoint for
+2. Stripe: create 4 Prices (Supported / Managed × monthly / annual), plus a webhook endpoint for
    `checkout.session.completed` and `customer.subscription.updated` / `.deleted`.
 3. `wrangler d1 create centaur-deploy`, apply `schema.sql`, set secrets, `wrangler deploy`.
 4. Run the installer end to end on a real 4 vCPU / 16 GB VM with a test Slack workspace,

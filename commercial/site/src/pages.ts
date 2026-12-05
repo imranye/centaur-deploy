@@ -9,7 +9,7 @@ export const esc = (s: unknown) =>
 /** preview=true renders a static click-through (no backend): CTAs open onboard.html. */
 export interface RenderOpts {
   preview?: boolean;
-  /** Stripe configured: plan buttons go to checkout. Otherwise the no-card trial form. */
+  /** Stripe configured: paid plans go to checkout. Otherwise they link to contact. */
   checkoutLive?: boolean;
 }
 
@@ -66,7 +66,7 @@ pre{background:var(--deep);border:1px solid var(--line);border-radius:12px;paddi
 .own li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .own li b{color:var(--sky);font-weight:600}
 .own li span{color:var(--soft)}
-.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:28px}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:28px}
 .plan{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;display:flex;flex-direction:column}
 .plan.lead{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink) inset}
 .plan .price{font-family:"Instrument Serif",Georgia,serif;font-size:48px;font-weight:400;letter-spacing:-.02em;margin:12px 0 0;white-space:nowrap}
@@ -98,9 +98,10 @@ input,select,textarea{width:100%;min-height:48px;padding:10px 14px;border-radius
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
 .row>div{flex:1 1 240px}
 .key{font:600 clamp(18px,2.4vw,24px)/1.2 ui-monospace,Menlo,monospace;letter-spacing:.04em;overflow-wrap:anywhere}
-@media(max-width:900px){.hero,.split{grid-template-columns:minmax(0,1fr)}.plans{grid-template-columns:minmax(0,1fr)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1100px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.hero,.split{grid-template-columns:minmax(0,1fr)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.steps,.why{grid-template-columns:minmax(0,1fr)}nav .links a.hide{display:none}}
-@media(max-width:600px){.facts{grid-template-columns:minmax(0,1fr)}.legend{grid-template-columns:minmax(0,1fr)}.own li{grid-template-columns:minmax(0,1fr);gap:2px}.wstep{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.plans{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:minmax(0,1fr)}.legend{grid-template-columns:minmax(0,1fr)}.own li{grid-template-columns:minmax(0,1fr);gap:2px}.wstep{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rider{animation:none!important}}
 `;
 
@@ -191,25 +192,27 @@ setTimeout(()=>b.textContent='Copy',1600)}));}
 
 function planCard(p: Plan, o: RenderOpts, contactUrl: string) {
   const price =
-    p.monthlyUsd === null
+    p.monthlyUsd === 0
+      ? `<p class="price">$0</p>`
+      : p.monthlyUsd === null
       ? `<p class="price">Custom</p>`
       : `<p class="price"><span data-m="${formatUsd(p.monthlyUsd)}" data-a="${formatUsd(Math.round(p.annualUsd! / 12))}">${formatUsd(p.monthlyUsd)}</span><small> /mo</small></p>`;
   let action: string;
   const contact = esc(contactUrl);
-  if (!p.checkout) action = `<a class="btn" href="${contact}">${esc(p.cta)}</a>`;
-  else if (o.preview) action = `<a class="btn ${p.id === "selfhosted" ? "primary" : ""}" href="onboard-${p.id}.html">${esc(p.cta)}</a>`;
-  else if (!o.checkoutLive)
-    action =
-      p.id === "selfhosted"
-        ? `<form method="post" action="/trial"><label for="t-email">Work email</label><input id="t-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com">
+  if (p.id === "free")
+    action = o.preview
+      ? `<a class="btn primary" href="onboard-free.html">${esc(p.cta)}</a>`
+      : `<form method="post" action="/start"><label for="t-email">Work email</label><input id="t-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com">
 <label for="t-company">Company</label><input id="t-company" name="company" autocomplete="organization" placeholder="Company name">
 <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
-<button class="btn primary" type="submit">Start free trial · no card</button></form>`
-        : `<a class="btn" href="${contact}">Request ${esc(p.name)}</a>`;
+<button class="btn primary" type="submit">Get my free license</button></form>`;
+  else if (!p.checkout) action = `<a class="btn" href="${contact}">${esc(p.cta)}</a>`;
+  else if (o.preview) action = `<a class="btn" href="onboard-${p.id}.html">${esc(p.cta)}</a>`;
+  else if (!o.checkoutLive) action = `<a class="btn" href="${contact}">Request ${esc(p.name)}</a>`;
   else
     action = `<form method="post" action="/checkout"><input type="hidden" name="plan" value="${p.id}"><input type="hidden" name="billing" value="monthly" class="billing">
-<button class="btn ${p.id === "selfhosted" ? "primary" : ""}" type="submit">${esc(p.cta)}</button></form>`;
-  return `<div class="plan ${p.id === "selfhosted" ? "lead" : ""}"><h3>${esc(p.name)}</h3><p class="muted" style="margin:0">${esc(p.tagline)}</p>
+<button class="btn" type="submit">${esc(p.cta)}</button></form>`;
+  return `<div class="plan ${p.id === "free" ? "lead" : ""}"><h3>${esc(p.name)}</h3><p class="muted" style="margin:0">${esc(p.tagline)}</p>
 ${price}<p class="note">${esc(p.priceNote)}</p><ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${action}</div>`;
 }
 
@@ -220,7 +223,7 @@ export function landingPage(env: Pick<Env, "CONTACT_URL" | "PUBLIC_URL">, o: Ren
 <header class="band"><div class="wrap hero"><div>
 <h1>A shared AI agent for your team, fenced inside your own cloud</h1>
 <p class="lede">Centaur Deploy deploys Centaur, the open-source Slack agent platform, into your Kubernetes or a single VM with one command. Your Slack app, your model keys, your data. We handle the install, the upgrades and the support.</p>
-<div class="cta"><a class="btn primary" href="#pricing">Start a 14-day trial</a><a class="btn" href="#how">See the install</a></div></div>
+<div class="cta"><a class="btn primary" href="#pricing">Install free</a><a class="btn" href="#how">See the install</a></div></div>
 <div class="facts"><div><b>1 command</b><span>from empty VM to agent in Slack</span></div><div><b>$0</b><span>markup on your tokens or compute</span></div><div><b>0 bytes</b><span>of your conversations reach us</span></div></div>
 </div></header>
 <section class="paddock band" aria-label="How Centaur Deploy is laid out"><div class="wrap">
@@ -252,17 +255,17 @@ curl -fsSL ${esc(env.PUBLIC_URL)}/install.sh | bash -s -- \\
 <div class="addon"><b>${esc(launch.name)} · ${formatUsd(launch.priceUsd)} one-time</b><span>${esc(launch.description)}</span></div>
 <div class="why"><div><h3>Why not per seat?</h3><p>An agent in Slack is most useful when everyone can ask it. Seat pricing makes teams ration access.</p></div>
 <div><h3>Why not a cut of tokens?</h3><p>You pay Anthropic or OpenAI directly at list price. Our incentive is a reliable deployment, not more tokens.</p></div>
-<div><h3>Why at-cost hosting?</h3><p>On Managed, compute is itemised and passed through. Typical teams spend $200–600 a month on it.</p></div></div>
+<div><h3>Why at-cost hosting?</h3><p>On Managed, compute is itemised and passed through. Typical teams spend $80–250 a month on it.</p></div></div>
 </div></section>
 <section id="faq" class="band" style="border-top:1px solid var(--line)"><div class="wrap split"><h2>Questions engineering leads ask</h2><div>
 <details open><summary>What do I need before installing?</summary><p>A Kubernetes cluster you can reach with kubectl, or a Linux VM (4 vCPU, 16 GB RAM, 80 GB disk) with ports 80 and 443 open; a DNS name pointing at it; a Slack workspace where you can create apps; and an Anthropic or OpenAI API key.</p></details>
 <details><summary>How is this different from the open-source repo?</summary><p>Same engine. Centaur Deploy adds a turnkey installer with no 1Password dependency, a Slack manifest generator, tested upgrade paths, a support channel with people who run Centaur daily, and the option for us to operate it.</p></details>
 <details><summary>What happens if I stop paying?</summary><p>Your deployment keeps running. You stop receiving supported upgrades and help, and new installs with that license are refused.</p></details>
 <details><summary>Which agents can it run?</summary><p>Claude Code and Codex out of the box with your API keys, plus Amp and other CLI harnesses. Pick per channel or per message with --claude or --codex.</p></details>
-<details><summary>Can it reach our internal tools?</summary><p>Yes. Tools are small Python plugins; credentials stay in your cluster and are injected only for the hosts you approve. The Launch Package wires up your first three.</p></details>
+<details><summary>Can it reach our internal tools?</summary><p>Yes. Tools are small Python plugins; credentials stay in your cluster and are injected only for the hosts you approve. The Setup service connects your first two.</p></details>
 </div></div></section>
 <section class="band" style="background:var(--pink);color:#04210f"><div class="wrap" style="display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-<h2 style="margin:0;max-width:22ch">Put an agent in your Slack this afternoon</h2><a class="btn" style="border-color:#04210f;color:#04210f" href="#pricing">Start a 14-day trial</a></div></section>
+<h2 style="margin:0;max-width:22ch">Put an agent in your Slack this afternoon</h2><a class="btn" style="border-color:#04210f;color:#04210f" href="#pricing">Get a free license</a></div></section>
 ${footer(env)}
 <script>{const bs=document.querySelectorAll('.toggle button');bs.forEach(b=>b.addEventListener('click',()=>{bs.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
 const a=b.dataset.b==='annual';document.querySelectorAll('[data-m]').forEach(s=>s.textContent=a?s.dataset.a:s.dataset.m);

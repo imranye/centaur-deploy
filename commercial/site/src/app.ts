@@ -9,8 +9,8 @@ export interface Env {
   PUBLIC_URL: string; // e.g. https://centaur-deploy-site.imran-c3f.workers.dev
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
-  STRIPE_PRICE_SELFHOSTED_MONTHLY?: string;
-  STRIPE_PRICE_SELFHOSTED_ANNUAL?: string;
+  STRIPE_PRICE_SUPPORTED_MONTHLY?: string;
+  STRIPE_PRICE_SUPPORTED_ANNUAL?: string;
   STRIPE_PRICE_MANAGED_MONTHLY?: string;
   STRIPE_PRICE_MANAGED_ANNUAL?: string;
   /** Raw URL of commercial/installer/install.sh in our repo; served at /install.sh. */
@@ -48,7 +48,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const { pathname } = url;
   try {
     if (req.method === "GET" && pathname === "/") return html(landingPage(deps.env, { checkoutLive: checkoutLive(deps.env) }));
-    if (req.method === "POST" && pathname === "/trial") return startTrial(req, deps);
+    if (req.method === "POST" && (pathname === "/start" || pathname === "/trial")) return startFree(req, deps);
     if (req.method === "GET" && pathname === "/healthz") return json({ ok: true });
     if (req.method === "GET" && pathname === "/install.sh") return installer(deps);
     if (req.method === "POST" && pathname === "/checkout") return checkout(req, deps);
@@ -67,24 +67,24 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 }
 
 export function checkoutLive(env: Env) {
-  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_SELFHOSTED_MONTHLY);
+  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_SUPPORTED_MONTHLY);
 }
 
 const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,255}\.[a-z]{2,}$/i;
 
-// No-card trial: the funnel works before (and alongside) Stripe. Issues a
-// Self-Hosted trialing license; activation stops after trialDays unless the
-// buyer converts through checkout.
-async function startTrial(req: Request, deps: Deps) {
+// Free plan: issue a license with no card so anyone can install. Every
+// install then shows up through activation + heartbeat, which is how we see
+// adoption and who to offer Supported / Managed to.
+async function startFree(req: Request, deps: Deps) {
   const form = await req.formData();
   if (String(form.get("website") ?? "")) return html(messagePage("Thanks", "We'll be in touch."), 200); // honeypot
   const email = String(form.get("email") ?? "").trim().slice(0, 254);
   const company = String(form.get("company") ?? "").trim().slice(0, 120) || null;
-  if (!EMAIL_RE.test(email)) return html(messagePage("Check your email address", "Enter a work email so we can reach you about your trial."), 400);
+  if (!EMAIL_RE.test(email)) return html(messagePage("Check your email address", "Enter a work email so we can send you upgrade and security notices."), 400);
   const license: License = {
     key: generateLicenseKey(),
-    plan: "selfhosted",
-    status: "trialing",
+    plan: "free",
+    status: "active",
     email,
     company,
     stripeCustomerId: null,
@@ -96,7 +96,7 @@ async function startTrial(req: Request, deps: Deps) {
     lastReady: null,
   };
   await deps.store.insert(license);
-  notifyOps(deps, `:seedling: Trial started: ${company ?? "?"} <${email}>`);
+  notifyOps(deps, `:seedling: Free install started: ${company ?? "?"} <${email}>`);
   return Response.redirect(`${deps.env.PUBLIC_URL}/onboard/${license.key}`, 303);
 }
 

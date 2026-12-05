@@ -3,7 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS licenses (
   key                    TEXT PRIMARY KEY,
-  plan                   TEXT NOT NULL CHECK (plan IN ('selfhosted', 'managed', 'enterprise')),
+  plan                   TEXT NOT NULL CHECK (plan IN ('free', 'supported', 'managed', 'enterprise')),
   status                 TEXT NOT NULL CHECK (status IN ('trialing', 'active', 'past_due', 'canceled')),
   email                  TEXT NOT NULL,
   company                TEXT,

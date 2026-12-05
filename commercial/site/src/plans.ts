@@ -1,13 +1,18 @@
 // Single source of truth for what we sell. The landing page, checkout, and
 // license enforcement all read from here so pricing never drifts between them.
+//
+// Benchmarks (Dec 2026): Devin Teams ~$80/mo flat, Runbear $99-399/mo,
+// Lindy ~$50/member, Dify cloud $59-159/workspace, n8n self-host free with
+// paid cloud/enterprise. Open-source peers give self-hosting away and charge
+// for support, hosting and enterprise features; we do the same.
 
-export type PlanId = "selfhosted" | "managed" | "enterprise";
+export type PlanId = "free" | "supported" | "managed" | "enterprise";
 
 export interface Plan {
   id: PlanId;
   name: string;
   tagline: string;
-  /** Monthly platform fee in USD. null = contact sales. */
+  /** Monthly fee in USD. 0 = free, null = contact sales. */
   monthlyUsd: number | null;
   /** Annual prepay in USD (two months free). */
   annualUsd: number | null;
@@ -15,6 +20,7 @@ export interface Plan {
   trialDays: number;
   /** How many distinct production domains one license may activate. */
   maxDomains: number;
+  /** Bought through Stripe Checkout (free is issued directly; enterprise is sales-led). */
   checkout: boolean;
   cta: string;
   features: string[];
@@ -23,45 +29,60 @@ export interface Plan {
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  selfhosted: {
-    id: "selfhosted",
-    name: "Self-Hosted",
-    tagline: "Your Slack, your cloud, your model keys.",
-    monthlyUsd: 990,
-    annualUsd: 9900,
-    priceNote: "per workspace / month · unlimited users",
-    trialDays: 14,
+  free: {
+    id: "free",
+    name: "Free",
+    tagline: "The installer and a license, no card.",
+    monthlyUsd: 0,
+    annualUsd: 0,
+    priceNote: "forever · one workspace · community support",
+    trialDays: 0,
     maxDomains: 2, // production + staging
-    checkout: true,
-    cta: "Start 14-day trial",
+    checkout: false,
+    cta: "Install free",
     features: [
       "One-command install on any Kubernetes cluster or a single Linux VM",
       "One-click Slack app from a pre-filled manifest",
-      "Claude Code, Codex, and Amp harnesses with your own API keys",
+      "Claude Code, Codex and Amp with your own API keys",
       "Isolated sandbox per thread, credential-injecting egress proxy",
-      "Tested upgrades and security patches every release",
-      "Business-hours support by email and shared Slack channel",
+      "Help through GitHub issues",
     ],
-    stripePriceEnv: { monthly: "STRIPE_PRICE_SELFHOSTED_MONTHLY", annual: "STRIPE_PRICE_SELFHOSTED_ANNUAL" },
+  },
+  supported: {
+    id: "supported",
+    name: "Supported",
+    tagline: "Free, plus people who answer.",
+    monthlyUsd: 99,
+    annualUsd: 990,
+    priceNote: "per workspace / month · unlimited users",
+    trialDays: 14,
+    maxDomains: 3,
+    checkout: true,
+    cta: "Get Supported",
+    features: [
+      "Everything in Free",
+      "Tested upgrade path for every release",
+      "Shared Slack channel with a one-business-day response",
+      "Help debugging tools, harnesses and Slack setup",
+    ],
+    stripePriceEnv: { monthly: "STRIPE_PRICE_SUPPORTED_MONTHLY", annual: "STRIPE_PRICE_SUPPORTED_ANNUAL" },
   },
   managed: {
     id: "managed",
     name: "Managed",
     tagline: "We run it for you on dedicated infrastructure.",
-    monthlyUsd: 2490,
-    annualUsd: 24900,
+    monthlyUsd: 299,
+    annualUsd: 2990,
     priceNote: "per workspace / month + infrastructure at cost",
     trialDays: 0,
     maxDomains: 1,
     checkout: true,
     cta: "Get Managed",
     features: [
-      "Everything in Self-Hosted",
+      "Everything in Supported",
       "Single-tenant cluster operated by us, in your region",
-      "Compute passed through at cost, itemised monthly (typically $200–600)",
-      "Upgrades, backups, monitoring, and on-call handled",
-      "99.5% uptime SLA",
-      "Onboarding call and your first two tools wired up",
+      "Compute passed through at cost, itemised (typically $80–250/mo)",
+      "Upgrades, backups and monitoring handled",
     ],
     stripePriceEnv: { monthly: "STRIPE_PRICE_MANAGED_MONTHLY", annual: "STRIPE_PRICE_MANAGED_ANNUAL" },
   },
@@ -71,7 +92,7 @@ export const PLANS: Record<PlanId, Plan> = {
     tagline: "Your VPC, your compliance team, our engineers.",
     monthlyUsd: null,
     annualUsd: null,
-    priceNote: "annual contract, from $40k / year",
+    priceNote: "annual contract",
     trialDays: 0,
     maxDomains: 25,
     checkout: false,
@@ -79,20 +100,18 @@ export const PLANS: Record<PlanId, Plan> = {
     features: [
       "Deployment into your VPC or air-gapped environment",
       "SSO (Okta, Google) and audit export",
-      "Security review, DPA, and custom terms",
-      "99.9% SLA with named support engineer",
-      "Custom tools and workflows built with your team",
+      "Security review, DPA and custom terms",
+      "SLA with a named engineer",
     ],
   },
 };
 
 export const ADD_ONS = [
   {
-    id: "launch",
-    name: "Launch Package",
-    priceUsd: 4000,
-    description:
-      "Two-week engagement: we deploy with you, connect three internal tools, and ship one recurring workflow.",
+    id: "setup",
+    name: "Setup service",
+    priceUsd: 500,
+    description: "We install it on your infrastructure with you on a call and connect your first two tools.",
   },
 ];
 

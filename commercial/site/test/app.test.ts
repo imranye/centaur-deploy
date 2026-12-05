@@ -25,8 +25,8 @@ function makeDeps(overrides: Partial<Deps["env"]> = {}) {
       INSTALLER_SOURCE_URL: "https://raw.example/install.sh",
       STRIPE_SECRET_KEY: "sk_test",
       STRIPE_WEBHOOK_SECRET: WH_SECRET,
-      STRIPE_PRICE_SELFHOSTED_MONTHLY: "price_sh_m",
-      STRIPE_PRICE_SELFHOSTED_ANNUAL: "price_sh_a",
+      STRIPE_PRICE_SUPPORTED_MONTHLY: "price_sh_m",
+      STRIPE_PRICE_SUPPORTED_ANNUAL: "price_sh_a",
       STRIPE_PRICE_MANAGED_MONTHLY: "price_mg_m",
       STRIPE_PRICE_MANAGED_ANNUAL: "price_mg_a",
       OPS_WEBHOOK_URL: "https://hooks.slack.test/ops",
@@ -52,7 +52,7 @@ function session(overrides: Record<string, unknown> = {}) {
     customer: "cus_1",
     subscription: "sub_1",
     customer_details: { email: "ops@acme.test" },
-    metadata: { plan: "selfhosted" },
+    metadata: { plan: "supported" },
     custom_fields: [{ key: "company", text: { value: "Acme" } }],
     ...overrides,
   };
@@ -94,7 +94,7 @@ describe("license keys", () => {
 describe("activation rules", () => {
   const base: License = {
     key: "CDP-AAAA-BBBB-CCCC-DDDD",
-    plan: "selfhosted",
+    plan: "free",
     status: "active",
     email: "x@y.z",
     company: null,
@@ -143,10 +143,10 @@ describe("stripe signatures", () => {
   });
 
   it("builds a subscription checkout with trial only when the plan has one", () => {
-    const f = checkoutForm({ priceId: "p", plan: "selfhosted", trialDays: 14, successUrl: "s", cancelUrl: "c" });
+    const f = checkoutForm({ priceId: "p", plan: "supported", trialDays: 14, successUrl: "s", cancelUrl: "c" });
     expect(f.get("mode")).toBe("subscription");
     expect(f.get("subscription_data[trial_period_days]")).toBe("14");
-    expect(f.get("metadata[plan]")).toBe("selfhosted");
+    expect(f.get("metadata[plan]")).toBe("supported");
     const g = checkoutForm({ priceId: "p", plan: "managed", trialDays: 0, successUrl: "s", cancelUrl: "c" });
     expect(g.has("subscription_data[trial_period_days]")).toBe(false);
   });
@@ -174,7 +174,7 @@ describe("purchase to install flow", () => {
       Response.json({ id: "cs_x", url: "https://checkout.stripe.com/c/cs_x" }),
     );
     const form = new FormData();
-    form.set("plan", "selfhosted");
+    form.set("plan", "supported");
     form.set("billing", "annual");
     const res = await handle(new Request("https://cdeploy.test/checkout", { method: "POST", body: form }), ctx.deps);
     expect(res.status).toBe(303);
@@ -185,7 +185,7 @@ describe("purchase to install flow", () => {
   });
 
   it("refuses checkout for enterprise and unknown plans", async () => {
-    for (const plan of ["enterprise", "free"]) {
+    for (const plan of ["enterprise", "free", "bogus"]) {
       const form = new FormData();
       form.set("plan", plan);
       const res = await handle(new Request("https://cdeploy.test/checkout", { method: "POST", body: form }), ctx.deps);
@@ -199,7 +199,7 @@ describe("purchase to install flow", () => {
     expect((await webhook(ctx.deps, evt)).status).toBe(200);
     expect(ctx.store.licenses.size).toBe(1);
     const l = [...ctx.store.licenses.values()][0];
-    expect(l).toMatchObject({ plan: "selfhosted", status: "trialing", company: "Acme", email: "ops@acme.test" });
+    expect(l).toMatchObject({ plan: "supported", status: "trialing", company: "Acme", email: "ops@acme.test" });
     expect(ctx.calls.filter((c) => c.url.startsWith("https://hooks.slack.test")).length).toBe(1);
   });
 
@@ -240,7 +240,7 @@ describe("purchase to install flow", () => {
 
     const ok = await post(ctx.deps, "/api/license/activate", { license: key, domain: "agents.acme.com" });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ ok: true, plan: "selfhosted", domains: ["agents.acme.com"] });
+    expect(await ok.json()).toMatchObject({ ok: true, plan: "supported", domains: ["agents.acme.com"] });
 
     const hb = await post(ctx.deps, "/api/license/heartbeat", { license: key, ready: true });
     expect(hb.status).toBe(200);
@@ -280,35 +280,44 @@ describe("purchase to install flow", () => {
     expect(ctx.store.managed[0]).toMatchObject({ region: "eu-west", slackWorkspace: "acme.slack.com" });
   });
 
-  it("no-card trial issues a trialing license that stops activating after 14 days", async () => {
+  it("free plan issues an active license with no card and no expiry", async () => {
     const form = new FormData();
     form.set("email", "dana@acme.test");
     form.set("company", "Acme");
-    const res = await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: form }), ctx.deps);
+    const res = await handle(new Request("https://cdeploy.test/start", { method: "POST", body: form }), ctx.deps);
     expect(res.status).toBe(303);
     const key = res.headers.get("location")!.split("/onboard/")[1];
-    expect(ctx.store.licenses.get(key)).toMatchObject({ status: "trialing", plan: "selfhosted", email: "dana@acme.test" });
+    expect(ctx.store.licenses.get(key)).toMatchObject({ status: "active", plan: "free", email: "dana@acme.test" });
     expect((await post(ctx.deps, "/api/license/activate", { license: key, domain: "agents.acme.com" })).status).toBe(200);
-    const later = { ...ctx.deps, now: () => new Date(NOW.getTime() + 15 * 86_400_000) };
-    expect((await post(later, "/api/license/activate", { license: key, domain: "agents.acme.com" })).status).toBe(402);
+    const muchLater = { ...ctx.deps, now: () => new Date(NOW.getTime() + 400 * 86_400_000) };
+    expect((await post(muchLater, "/api/license/activate", { license: key, domain: "agents.acme.com" })).status).toBe(200);
   });
 
-  it("trial rejects bad emails and silently drops honeypot bots", async () => {
+  it("an unconverted Stripe-less trial stops activating after its trial days", () => {
+    const l = { key: "CDP-AAAA-BBBB-CCCC-DDDD", plan: "supported" as const, status: "trialing" as const, email: "", company: null,
+      stripeCustomerId: null, stripeSubscriptionId: null, checkoutSessionId: null, domains: [], createdAt: NOW.toISOString(),
+      lastHeartbeatAt: null, lastReady: null };
+    expect(checkActivation(l, "a.acme.com", new Date(NOW.getTime() + 13 * 86_400_000)).ok).toBe(true);
+    expect(checkActivation(l, "a.acme.com", new Date(NOW.getTime() + 15 * 86_400_000))).toMatchObject({ ok: false, status: 402 });
+  });
+
+  it("free signup rejects bad emails and silently drops honeypot bots", async () => {
     const bad = new FormData();
     bad.set("email", "not-an-email");
-    expect((await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: bad }), ctx.deps)).status).toBe(400);
+    expect((await handle(new Request("https://cdeploy.test/start", { method: "POST", body: bad }), ctx.deps)).status).toBe(400);
     const bot = new FormData();
     bot.set("email", "bot@spam.test");
     bot.set("website", "http://spam");
-    expect((await handle(new Request("https://cdeploy.test/trial", { method: "POST", body: bot }), ctx.deps)).status).toBe(200);
+    expect((await handle(new Request("https://cdeploy.test/start", { method: "POST", body: bot }), ctx.deps)).status).toBe(200);
     expect(ctx.store.licenses.size).toBe(0);
   });
 
-  it("landing page offers the no-card trial when Stripe is not configured", async () => {
+  it("without Stripe, paid plans link to contact and the free signup still works", async () => {
     const { deps } = makeDeps({ STRIPE_SECRET_KEY: undefined });
     const html = await (await handle(new Request("https://cdeploy.test/"), deps)).text();
-    expect(html).toContain('action="/trial"');
+    expect(html).toContain('action="/start"');
     expect(html).not.toContain('action="/checkout"');
+    expect(html).toContain("Request Supported");
   });
 
   it("serves the installer from the configured source", async () => {
@@ -321,8 +330,10 @@ describe("purchase to install flow", () => {
   it("renders the landing page with every plan and a checkout form", async () => {
     const res = await handle(new Request("https://cdeploy.test/"), ctx.deps);
     const html = await res.text();
-    for (const name of ["Self-Hosted", "Managed", "Enterprise", "$990", "$2,490"]) expect(html).toContain(name);
+    for (const name of ["Free", "Supported", "Managed", "Enterprise", "$0", "$99", "$299"]) expect(html).toContain(name);
     expect(html).toContain('action="/checkout"');
+    expect(html).toContain('action="/start"');
+    expect(html).not.toContain("$990");
     expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
   });
 });

@@ -27,7 +27,7 @@ Customer-specific Helm overrides go in `~/.centaur-deploy/<release>/values.local
 ```bash
 cd commercial/site
 npm install
-npm test               # 19 tests
+npm test               # 23 tests
 npm run typecheck
 npm run preview -- out # static click-through: out/index.html -> onboard-*.html
 npm run dev            # local Worker (needs a local D1: wrangler d1 execute centaur-deploy --local --file schema.sql)
